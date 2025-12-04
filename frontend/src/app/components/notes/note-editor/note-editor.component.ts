@@ -38,7 +38,7 @@ export class NoteEditorComponent implements OnChanges {
   noteForm: NoteForm = {
     note_title: '',
     note_content: '',
-    folder_id: undefined
+    folder_id: null as any
   };
   
   loading = false;
@@ -175,7 +175,7 @@ selectNote(note: Note) {
     this.noteForm = {
       note_title: '',
       note_content: '',
-      folder_id: this.selectedFolder?.folder_id ?? undefined
+      folder_id: this.selectedFolder?.folder_id ?? null as any
     };
     this.isEditing = true;
 

@@ -24,7 +24,8 @@ export interface UpdateFolderRequest {
   providedIn: 'root'
 })
 export class FoldersService {
-  private readonly API_URL = 'http://localhost:3000/api';
+  // Use deployed API gateway URL (no trailing slash)
+  private readonly API_URL = 'https://v1ebwxsdkb.execute-api.ca-central-1.amazonaws.com/default/api';
   private foldersSubject = new BehaviorSubject<Folder[]>([]);
   public folders$ = this.foldersSubject.asObservable();
 

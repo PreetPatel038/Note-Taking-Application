@@ -1,0 +1,33 @@
+<div *ngIf="isVisible" class="modal-backdrop-custom" (click)="onBackdropClick($event)">
+  <div class="modal-dialog-custom">
+    <div class="modal-content-custom">
+      <div class="modal-header-custom">
+        <h5 class="modal-title">{{ title }}</h5>
+        <button type="button" class="btn-close-custom" (click)="onCancel()" aria-label="Close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+      
+      <div class="modal-body-custom">
+        <label for="folderNameInput" class="form-label">Folder Name:</label>
+        <input 
+          type="text" 
+          id="folderNameInput"
+          class="form-control" 
+          [(ngModel)]="folderName" 
+          placeholder="Enter folder name"
+          (keyup.enter)="onConfirm()"
+          autofocus>
+      </div>
+      
+      <div class="modal-footer-custom">
+        <button type="button" class="btn btn-secondary" (click)="onCancel()">
+          Cancel
+        </button>
+        <button type="button" class="btn btn-primary" (click)="onConfirm()" [disabled]="!folderName.trim()">
+          Create
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

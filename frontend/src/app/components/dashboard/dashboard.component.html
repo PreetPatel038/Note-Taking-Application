@@ -18,7 +18,7 @@
             <i class="bi bi-person-circle fs-3 me-2"></i>
             <div>
               <small class="text-light">Welcome back,</small>
-              <div class="fw-bold">{{ currentUser?.email }}</div>
+              <div class="fw-bold">{{ currentUser?.username || 'User' }}</div>
             </div>
           </div>
         </div>
@@ -64,9 +64,34 @@
                    (dragover)="onFolderDragOver($event)"
                    (drop)="onFolderDrop(null)"
                    style="cursor: pointer">
-                  <i class="bi bi-journal me-2"></i> All Notes
+                  <i class="bi bi-journal me-2"></i> All Notes ({{ getNotesWithoutFolder().length }})
                 </a>
               </li>
+
+              <!-- Notes without folder -->
+              <ng-container *ngFor="let note of getNotesWithoutFolder()">
+                <li class="nav-item ps-3">
+                  <div class="d-flex justify-content-between align-items-center nav-link text-light note-item"
+                       [class.active]="selectedNote?.note_id === note.note_id"
+                       draggable="true"
+                       (dragstart)="onDragStart(note)"
+                       (dragend)="onDragEnd()"
+                       style="cursor: pointer; font-size: 0.9rem;">
+                    <div class="d-flex flex-column flex-grow-1" (click)="onNoteSelected(note)" style="min-width: 0;">
+                      <div class="d-flex align-items-center">
+                        <i class="bi bi-file-text me-2"></i>
+                        <span class="text-truncate">{{ note.note_title }}</span>
+                      </div>
+                      <small class="text-muted" style="font-size: 0.75rem; padding-left: 1.5rem;">
+                        {{ note.updated_at | date:'short' }}
+                      </small>
+                    </div>
+                    <i class="bi bi-trash text-danger ms-2"
+                       (click)="onDeleteNoteFromSidebar(note); $event.stopPropagation();"
+                       style="cursor:pointer; flex-shrink: 0;"></i>
+                  </div>
+                </li>
+              </ng-container>
 
               <!-- ROOT FOLDERS -->
               <ng-container *ngFor="let folder of folders">
@@ -76,20 +101,56 @@
 
                   <!-- Folder Row WITH DELETE BUTTON -->
                   <div class="d-flex justify-content-between align-items-center nav-link text-light"
-     [class.active]="selectedFolder?.folder_id === folder.folder_id"
-     (click)="onFolderSelected(folder)"
-     style="cursor:pointer;">
+                       [class.active]="selectedFolder?.folder_id === folder.folder_id"
+                       (click)="onFolderSelected(folder); toggleFolder(folder.folder_id)"
+                       (dragover)="onFolderDragOver($event)"
+                       (drop)="onFolderDrop(folder)"
+                       style="cursor:pointer;">
 
-  <span>
-    <i class="bi bi-folder me-2"></i>
-    {{ folder.folder_name }}
-  </span>
+                    <span>
+                      <i class="bi me-1" [ngClass]="isFolderExpanded(folder.folder_id) ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+                      <i class="bi bi-folder me-2"></i>
+                      {{ folder.folder_name }} ({{ getNotesInFolder(folder.folder_id).length }})
+                    </span>
 
-  <i class="bi bi-trash text-danger ms-2"
-     (click)="onDeleteFolder(folder); $event.stopPropagation();"
-     style="cursor:pointer"></i>
-</div>
+                    <div>
+                      <i class="bi bi-pencil text-warning ms-2"
+                         (click)="onEditFolder(folder); $event.stopPropagation();"
+                         style="cursor:pointer"
+                         title="Edit folder"></i>
+                      <i class="bi bi-trash text-danger ms-2"
+                         (click)="onDeleteFolder(folder); $event.stopPropagation();"
+                         style="cursor:pointer"
+                         title="Delete folder"></i>
+                    </div>
+                  </div>
 
+                  <!-- Notes in this folder -->
+                  <ng-container *ngIf="isFolderExpanded(folder.folder_id)">
+                    <ng-container *ngFor="let note of getNotesInFolder(folder.folder_id)">
+                      <li class="nav-item ps-4">
+                        <div class="d-flex justify-content-between align-items-center nav-link text-light note-item"
+                             [class.active]="selectedNote?.note_id === note.note_id"
+                             draggable="true"
+                             (dragstart)="onDragStart(note)"
+                             (dragend)="onDragEnd()"
+                             style="cursor: pointer; font-size: 0.9rem;">
+                          <div class="d-flex flex-column flex-grow-1" (click)="onNoteSelected(note)" style="min-width: 0;">
+                            <div class="d-flex align-items-center">
+                              <i class="bi bi-file-text me-2"></i>
+                              <span class="text-truncate">{{ note.note_title }}</span>
+                            </div>
+                            <small class="text-muted" style="font-size: 0.75rem; padding-left: 1.5rem;">
+                              {{ note.updated_at | date:'short' }}
+                            </small>
+                          </div>
+                          <i class="bi bi-trash text-danger ms-2"
+                             (click)="onDeleteNoteFromSidebar(note); $event.stopPropagation();"
+                             style="cursor:pointer; flex-shrink: 0;"></i>
+                        </div>
+                      </li>
+                    </ng-container>
+                  </ng-container>
 
                   <!-- Subfolders -->
                   <ng-container *ngTemplateOutlet="folderTemplate; context:{ parentId: folder.folder_id }"></ng-container>
@@ -106,18 +167,49 @@
                     <!-- Folder Row WITH DELETE BUTTON -->
                     <div class="d-flex justify-content-between align-items-center nav-link text-light"
                          [class.active]="selectedFolder?.folder_id === sub.folder_id"
+                         (click)="onFolderSelected(sub); toggleFolder(sub.folder_id)"
+                         (dragover)="onFolderDragOver($event)"
+                         (drop)="onFolderDrop(sub)"
                          style="cursor:pointer;">
 
-                      <div (click)="onFolderSelected(sub)">
+                      <span>
+                        <i class="bi me-1" [ngClass]="isFolderExpanded(sub.folder_id) ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
                         <i class="bi bi-folder me-2"></i>
-                        {{ sub.folder_name }}
-                      </div>
+                        {{ sub.folder_name }} ({{ getNotesInFolder(sub.folder_id).length }})
+                      </span>
 
                       <!-- Delete -->
                       <i class="bi bi-trash text-danger ms-2"
                          (click)="onDeleteFolder(sub); $event.stopPropagation();"
                          style="cursor:pointer"></i>
                     </div>
+
+                    <!-- Notes in this subfolder -->
+                    <ng-container *ngIf="isFolderExpanded(sub.folder_id)">
+                      <ng-container *ngFor="let note of getNotesInFolder(sub.folder_id)">
+                        <li class="nav-item ps-4">
+                          <div class="d-flex justify-content-between align-items-center nav-link text-light note-item"
+                               [class.active]="selectedNote?.note_id === note.note_id"
+                               draggable="true"
+                               (dragstart)="onDragStart(note)"
+                               (dragend)="onDragEnd()"
+                               style="cursor: pointer; font-size: 0.9rem;">
+                            <div class="d-flex flex-column flex-grow-1" (click)="onNoteSelected(note)" style="min-width: 0;">
+                              <div class="d-flex align-items-center">
+                                <i class="bi bi-file-text me-2"></i>
+                                <span class="text-truncate">{{ note.note_title }}</span>
+                              </div>
+                              <small class="text-muted" style="font-size: 0.75rem; padding-left: 1.5rem;">
+                                {{ note.updated_at | date:'short' }}
+                              </small>
+                            </div>
+                            <i class="bi bi-trash text-danger ms-2"
+                               (click)="onDeleteNoteFromSidebar(note); $event.stopPropagation();"
+                               style="cursor:pointer; flex-shrink: 0;"></i>
+                          </div>
+                        </li>
+                      </ng-container>
+                    </ng-container>
 
                     <ng-container *ngTemplateOutlet="folderTemplate; context:{ parentId: sub.folder_id }"></ng-container>
                   </li>
@@ -141,42 +233,21 @@
 
     <!-- ⭐ MAIN CONTENT ⭐ -->
     <div class="col-md-9 p-0">
-      <div class="row h-100">
-
-        <!-- Notes List -->
-        <div class="col-md-4 border-end bg-white p-3">
-          <div class="d-flex justify-content-between mb-3">
-            <h5>{{ selectedFolder ? selectedFolder.folder_name : "All Notes" }}</h5>
-            <small class="text-muted">{{ getFilteredNotes().length }} notes</small>
-          </div>
-
-          <app-note-list
-            [notes]="getFilteredNotes()"
-            [selectedNote]="selectedNote"
-            (noteSelected)="onNoteSelected($event)"
-            (noteDeleted)="onNoteDeleted()">
-          </app-note-list>
-        </div>
-
-        <!-- Editor -->
-        <div class="col-md-8 bg-light">
-          <app-note-editor
-            [note]="selectedNote"
-            [isCreating]="isCreatingNote"
-            [folders]="folders"
-            (noteSaved)="onNoteSaved($event)"
-            (noteDeleted)="onNoteDeleted()"
-            [selectedFolder]="selectedFolder">
-          </app-note-editor>
-        </div>
-
-      </div>
+      <!-- Editor Full Width -->
+      <app-note-editor
+        [note]="selectedNote"
+        [isCreating]="isCreatingNote"
+        [folders]="folders"
+        (noteSaved)="onNoteSaved($event)"
+        (noteDeleted)="onNoteDeleted()"
+        [selectedFolder]="selectedFolder">
+      </app-note-editor>
     </div>
 
   </div>
 </div>
 
-<!-- Confirmation Dialog -->
+<!-- Confirmation Dialog for Folder Deletion -->
 <app-confirmation-dialog
   [isVisible]="showDeleteDialog"
   title="Delete Folder"
@@ -187,3 +258,32 @@
   (confirmed)="confirmDeleteFolder()"
   (cancelled)="cancelDeleteFolder()">
 </app-confirmation-dialog>
+
+<!-- Confirmation Dialog for Note Deletion -->
+<app-confirmation-dialog
+  [isVisible]="showDeleteNoteDialog"
+  title="Delete Note"
+  [message]="getNoteDeleteMessage()"
+  confirmText="Delete"
+  cancelText="Cancel"
+  confirmButtonClass="btn-danger"
+  (confirmed)="confirmDeleteNote()"
+  (cancelled)="cancelDeleteNote()">
+</app-confirmation-dialog>
+
+<!-- Folder Creation Dialog -->
+<app-folder-dialog
+  [isVisible]="showFolderDialog"
+  title="Create New Folder"
+  (confirmed)="confirmCreateFolder($event)"
+  (cancelled)="cancelCreateFolder()">
+</app-folder-dialog>
+
+<!-- Folder Edit Dialog -->
+<app-folder-dialog
+  [isVisible]="showEditFolderDialog"
+  title="Edit Folder Name"
+  [initialValue]="folderToEdit?.folder_name || ''"
+  (confirmed)="confirmEditFolder($event)"
+  (cancelled)="cancelEditFolder()">
+</app-folder-dialog>

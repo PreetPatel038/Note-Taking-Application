@@ -4,14 +4,14 @@ import { Router } from '@angular/router';
 import { AuthService, User } from '../../services/auth.service';
 import { NotesService, Note } from '../../services/notes.service';
 import { FoldersService, Folder } from '../../services/folders.service';
-import { NoteListComponent } from '../notes/note-list/note-list.component';
 import { NoteEditorComponent } from '../notes/note-editor/note-editor.component';
 import { ConfirmationDialogComponent } from '../shared/confirmation-dialog/confirmation-dialog.component';
+import { FolderDialogComponent } from '../shared/folder-dialog/folder-dialog.component';
 
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CommonModule, NoteListComponent, NoteEditorComponent, ConfirmationDialogComponent],
+  imports: [CommonModule, NoteEditorComponent, ConfirmationDialogComponent, FolderDialogComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.css',
 })
@@ -31,6 +31,20 @@ export class DashboardComponent implements OnInit {
   // Confirmation dialog state
   showDeleteDialog = false;
   folderToDelete: Folder | null = null;
+  
+  // Note deletion dialog state
+  showDeleteNoteDialog = false;
+  noteToDelete: Note | null = null;
+  
+  // Folder creation dialog state
+  showFolderDialog = false;
+  
+  // Folder edit dialog state
+  showEditFolderDialog = false;
+  folderToEdit: Folder | null = null;
+  
+  // Folder expansion state
+  expandedFolders: Set<number> = new Set();
 
 
   constructor(
@@ -67,6 +81,7 @@ export class DashboardComponent implements OnInit {
 
   // User subscription
   this.authService.currentUser$.subscribe((user) => {
+    console.log('Current user data received:', user); // Debug log
     this.currentUser = user;
   });
 }
@@ -156,19 +171,28 @@ onFolderDrop(folder: Folder | null) {
     folder_id: targetFolderId
   }).subscribe({
     next: () => {
-
       console.log("✔ Note moved to folder:", folder);
 
       // REFRESH notes so UI updates
-      this.loadNotes();
-
-      // Stay inside the folder you dropped into
-      this.selectedFolder = folder;
+      this.loadNotes().subscribe(notes => {
+        this.notes = notes;
+        
+        // Keep the moved note selected
+        this.selectedNote = this.notes.find(n => n.note_id === this.draggedNote!.note_id) || null;
+        
+        // Expand the target folder if moving into a folder
+        if (folder) {
+          this.expandedFolders.add(folder.folder_id);
+        }
+      });
 
       // Clear drag state
       this.draggedNote = null;
     },
-    error: err => console.error("Move failed:", err)
+    error: err => {
+      console.error("Move failed:", err);
+      this.draggedNote = null;
+    }
   });
 }
 
@@ -210,25 +234,66 @@ onFolderDrop(folder: Folder | null) {
   });
 }
 onCreateFolder() {
-  const folderName = prompt("Enter folder name:");
+  this.showFolderDialog = true;
+}
 
-  if (!folderName?.trim()) return;
+onEditFolder(folder: Folder): void {
+  this.folderToEdit = folder;
+  this.showEditFolderDialog = true;
+}
 
+confirmEditFolder(newName: string): void {
+  if (!this.folderToEdit || !newName.trim()) return;
+
+  this.foldersService.updateFolder(this.folderToEdit.folder_id, {
+    folder_name: newName.trim(),
+    parent_folder_id: this.folderToEdit.parent_folder_id
+  }).subscribe({
+    next: (updatedFolder) => {
+      // Update the folder in the local array
+      const index = this.folders.findIndex(f => f.folder_id === updatedFolder.folder_id);
+      if (index !== -1) {
+        this.folders[index] = updatedFolder;
+      }
+      this.showEditFolderDialog = false;
+      this.folderToEdit = null;
+    },
+    error: (err) => {
+      console.error('Failed to update folder:', err);
+      alert('Could not update folder. Try again.');
+      this.showEditFolderDialog = false;
+      this.folderToEdit = null;
+    }
+  });
+}
+
+cancelEditFolder(): void {
+  this.showEditFolderDialog = false;
+  this.folderToEdit = null;
+}
+
+confirmCreateFolder(folderName: string) {
   const parentId = this.selectedFolder ? this.selectedFolder.folder_id : undefined;
 
   this.foldersService.createFolder({
-    folder_name: folderName.trim(),
+    folder_name: folderName,
     parent_folder_id: parentId
   }).subscribe({
     next: (createdFolder) => {
       console.log("Folder created:", createdFolder);
+      this.showFolderDialog = false;
       // Automatically refreshes due to service refreshFolders()
     },
     error: (err) => {
       console.error("Error creating folder:", err);
+      this.showFolderDialog = false;
       alert("Folder creation failed");
     }
   });
+}
+
+cancelCreateFolder() {
+  this.showFolderDialog = false;
 }
 
 getFolderDepth(id: number): number {
@@ -318,5 +383,71 @@ getFolderPath(id: number): string {
 
   onSearchChange(event: any): void {
     this.searchQuery = event.target.value;
+  }
+  
+  getNotesWithoutFolder(): Note[] {
+    return this.notes.filter(note => !note.folder_id);
+  }
+  
+  getNotesInFolder(folderId: number): Note[] {
+    return this.notes.filter(note => note.folder_id === folderId);
+  }
+  
+  toggleFolder(folderId: number): void {
+    if (this.expandedFolders.has(folderId)) {
+      this.expandedFolders.delete(folderId);
+    } else {
+      this.expandedFolders.add(folderId);
+    }
+  }
+  
+  isFolderExpanded(folderId: number): boolean {
+    return this.expandedFolders.has(folderId);
+  }
+  
+  onDeleteNoteFromSidebar(note: Note): void {
+    if (!note) return;
+    
+    // Show confirmation dialog
+    this.noteToDelete = note;
+    this.showDeleteNoteDialog = true;
+  }
+  
+  confirmDeleteNote(): void {
+    if (!this.noteToDelete) return;
+    
+    this.notesService.deleteNote(this.noteToDelete.note_id).subscribe({
+      next: () => {
+        // Remove from local array
+        this.notes = this.notes.filter(n => n.note_id !== this.noteToDelete!.note_id);
+        
+        // If deleted note was selected, clear selection
+        if (this.selectedNote?.note_id === this.noteToDelete!.note_id) {
+          this.selectedNote = null;
+          this.isCreatingNote = true;
+        }
+        
+        // Close dialog
+        this.showDeleteNoteDialog = false;
+        this.noteToDelete = null;
+      },
+      error: (err) => {
+        console.error('Failed to delete note:', err);
+        this.showDeleteNoteDialog = false;
+        this.noteToDelete = null;
+        alert('Failed to delete note. Please try again.');
+      }
+    });
+  }
+  
+  cancelDeleteNote(): void {
+    this.showDeleteNoteDialog = false;
+    this.noteToDelete = null;
+  }
+  
+  getNoteDeleteMessage(): string {
+    if (!this.noteToDelete) return 'Are you sure you want to delete this note?';
+    const username = this.currentUser?.username || 'User';
+    return `${username}, are you sure you want to delete "${this.noteToDelete.note_title}"?`;
   }
 }

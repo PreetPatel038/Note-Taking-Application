@@ -28,7 +28,8 @@ export interface UpdateNoteRequest {
   providedIn: 'root'
 })
 export class NotesService {
-  private readonly API_URL = 'http://localhost:3000/api';
+  // Use deployed API gateway URL (no trailing slash)
+  private readonly API_URL = 'https://v1ebwxsdkb.execute-api.ca-central-1.amazonaws.com/default/api';
   private notesSubject = new BehaviorSubject<Note[]>([]);
   public notes$ = this.notesSubject.asObservable();
 

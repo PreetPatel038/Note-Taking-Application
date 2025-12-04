@@ -97,9 +97,19 @@ router.post('/login', async (req, res) => {
 // GET /api/me
 router.get('/me', authMiddleware, async (req, res) => {
     // req.user is populated by authMiddleware
-    const { user_id, email } = req.user || {};
+    const { user_id } = req.user || {};
     if (!user_id) return res.status(401).json({ error: 'Unauthorized' });
-    res.json({ user_id, email });
+    
+    try {
+        const result = await db.query('SELECT user_id, username, email FROM users WHERE user_id = $1', [user_id]);
+        const user = result.rows[0];
+        if (!user) return res.status(404).json({ error: 'User not found' });
+        console.log('Returning user data:', user); // Debug log
+        res.json(user);
+    } catch (err) {
+        console.error('Error fetching user:', err);
+        res.status(500).json({ error: 'Failed to fetch user data' });
+    }
 });
 
 
